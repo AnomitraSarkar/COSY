@@ -151,10 +151,12 @@ const welcomeContent = "\n" +
 	"  " + "─────────────────────────────────────\n" +
 	"  Ctrl+F      File Explorer\n" +
 	"  Ctrl+E      Code Editor\n" +
-	"  Ctrl+`      Toggle Terminal\n" +
+	"  Ctrl+J      Toggle Terminal\n" +
 	"  Ctrl+T      New Tab\n" +
 	"  Ctrl+W      Close Tab\n" +
-	"  Ctrl+1-9    Switch Buffer\n" +
+	"  Alt+1-9     Switch Buffer N\n" +
 	"  Ctrl+Tab    Next Tab\n" +
 	"  Ctrl+S      Save File\n" +
+	"  Backspace   (Explorer) Go up dir\n" +
+	"  Ctrl+Q      Quit\n" +
 	"  " + "─────────────────────────────────────\n"

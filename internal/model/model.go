@@ -147,7 +147,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setFocus(PanelEditor)
 			return m, nil
 
-		case "ctrl+`", "ctrl+\\":
+		case "ctrl+`", "ctrl+\\", "ctrl+j":
 			m.TerminalVisible = !m.TerminalVisible
 			m.recalcLayout()
 			if m.TerminalVisible {
@@ -190,8 +190,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		case "ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5",
-			"ctrl+6", "ctrl+7", "ctrl+8", "ctrl+9":
+		case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5",
+			"alt+6", "alt+7", "alt+8", "alt+9":
 			idx := int(msg.String()[len(msg.String())-1]-'1')
 			m.Tabs.SwitchTo(idx)
 			buf := m.Tabs.ActiveBuffer()
@@ -203,6 +203,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "ctrl+s":
 			if m.ActivePanel == PanelEditor {
+				// Sync edited content back to the active buffer
+				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
 				buf := m.Tabs.ActiveBuffer()
 				if buf.Filepath != "" {
 					if err := os.WriteFile(buf.Filepath, []byte(buf.Content), 0644); err == nil {
@@ -226,10 +228,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Explorer, cmd = m.Explorer.Update(msg)
 			cmds = append(cmds, cmd)
 		case PanelEditor:
+			prevContent := m.Editor.Content
 			var cmd tea.Cmd
 			m.Editor, cmd = m.Editor.Update(msg)
 			// Sync cursor position to status bar (1-based display)
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
+			// Mark buffer modified if content changed
+			if m.Editor.Content != prevContent {
+				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
+				m.Tabs.Buffers[m.Tabs.Active].Modified = true
+			}
 			cmds = append(cmds, cmd)
 		case PanelTerminal:
 			if m.Terminal != nil {

@@ -249,14 +249,26 @@ func (m *Model) openFile() tea.Cmd {
 
 // View renders the file explorer.
 func (m Model) View() string {
-	visible := m.Height - 4
+	visible := m.Height - 5 // title + sep + root line + sep + border
 	if visible < 1 {
 		visible = 1
 	}
 
 	var lines []string
-	title := styles.PanelTitleStyle.Render("󰙅  Explorer")
+
+	// Title row with root folder name
+	title := styles.PanelTitleStyle.Render("󰙅  " + m.Root.Name)
 	lines = append(lines, title)
+
+	// Show parent hint if not at filesystem root
+	parent := filepath.Dir(m.Root.Path)
+	if parent != m.Root.Path {
+		upHint := lipgloss.NewStyle().
+			Foreground(styles.ColorMuted).
+			Render("  ↑ .. (backspace)")
+		lines = append(lines, upHint)
+	}
+
 	lines = append(lines, lipgloss.NewStyle().Foreground(styles.ColorMuted).Render(strings.Repeat("─", m.Width-4)))
 
 	end := m.Offset + visible
@@ -267,7 +279,7 @@ func (m Model) View() string {
 	for i := m.Offset; i < end; i++ {
 		n := m.Flat[i]
 		indent := strings.Repeat("  ", n.Depth)
-		var icon, nameStr string
+		var icon string
 
 		if n.IsDir {
 			if n.Expanded {
@@ -275,32 +287,30 @@ func (m Model) View() string {
 			} else {
 				icon = "▸ "
 			}
-			nameStr = styles.ExplorerDirStyle.Render(indent + icon + n.Name)
 		} else {
 			icon = "  "
-			nameStr = styles.ExplorerFileStyle.Render(indent + icon + n.Name)
 		}
 
-		// Truncate to width
-		maxLen := m.Width - 6
-		if lipgloss.Width(nameStr) > maxLen {
-			nameStr = nameStr[:maxLen] + "…"
+		label := indent + icon + n.Name
+		// Truncate to fit width
+		maxLen := m.Width - 4
+		if len(label) > maxLen {
+			label = label[:maxLen-1] + "…"
 		}
-
-		selected := m.Selected[n.Path]
-		_ = selected
 
 		if i == m.Cursor && m.Focused {
 			lineStyle := styles.ExplorerCursorStyle.Width(m.Width - 4)
-			lines = append(lines, lineStyle.Render(indent+icon+n.Name))
+			lines = append(lines, lineStyle.Render(label))
 		} else if m.Selected[n.Path] {
 			lineStyle := lipgloss.NewStyle().
-				Background(lipgloss.Color("#3A3F4B")).
+				Background(lipgloss.Color("#2C313A")).
 				Foreground(styles.ColorCyan).
 				Width(m.Width - 4)
-			lines = append(lines, lineStyle.Render(indent+icon+n.Name))
+			lines = append(lines, lineStyle.Render(label))
+		} else if n.IsDir {
+			lines = append(lines, styles.ExplorerDirStyle.Render(label))
 		} else {
-			lines = append(lines, nameStr)
+			lines = append(lines, styles.ExplorerFileStyle.Render(label))
 		}
 	}
 
