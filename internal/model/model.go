@@ -20,6 +20,9 @@ import (
 // termRefreshMsg drives periodic terminal re-render.
 type termRefreshMsg struct{}
 
+// gitRefreshMsg drives periodic git refresh.
+type gitRefreshMsg struct{}
+
 // Panel identifies which panel currently has focus.
 type Panel int
 
@@ -41,18 +44,19 @@ type Model struct {
 	StatusBar statusbar.Model
 
 	// Layout state
-	Width          int
-	Height         int
-	ActivePanel    Panel
+	Width           int
+	Height          int
+	ActivePanel     Panel
 	TerminalVisible bool
+	ZenMode         bool
 
 	// Dimensions (computed)
 	explorerW  int
 	editorW    int
 	gitW       int
 	termW      int
-	topH       int    // height for explorer+editor area
-	bottomH    int    // height for git+terminal area
+	topH       int // height for explorer+editor area
+	bottomH    int // height for git+terminal area
 	tabBarH    int
 	statusBarH int
 
@@ -89,12 +93,19 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(
 		m.StatusBar.Init(),
 		termRefreshTick(),
+		gitRefreshTick(),
 	)
 }
 
 func termRefreshTick() tea.Cmd {
 	return tea.Tick(50*time.Millisecond, func(t time.Time) tea.Msg {
 		return termRefreshMsg{}
+	})
+}
+
+func gitRefreshTick() tea.Cmd {
+	return tea.Tick(2*time.Second, func(t time.Time) tea.Msg {
+		return gitRefreshMsg{}
 	})
 }
 
@@ -116,8 +127,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case termRefreshMsg:
-		// Periodic re-render tick for terminal output
 		return m, termRefreshTick()
+
+	case gitRefreshMsg:
+		m.Git.Refresh()
+		m.StatusBar.SetBranch(m.Git.Branch)
+		return m, gitRefreshTick()
+
+	case git.OpResultMsg:
+		var cmd tea.Cmd
+		m.Git, cmd = m.Git.Update(msg)
+		cmds = append(cmds, cmd)
+		// After successful op, sync branch to status bar
+		m.StatusBar.SetBranch(m.Git.Branch)
+		return m, tea.Batch(cmds...)
 
 	case explorer.FileOpenMsg:
 		lang := statusbar.LangFromExt(filepath.Ext(msg.Name))
@@ -131,7 +154,58 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		// --- Global shortcuts (intercepted before panel routing) ---
+		// ── Zen mode toggle ──────────────────────────────────────
+		if msg.String() == "ctrl+m" {
+			m.ZenMode = !m.ZenMode
+			m.recalcLayout()
+			if m.ZenMode {
+				m.setFocus(PanelEditor)
+			}
+			return m, nil
+		}
+
+		// ── In zen mode, only pass editor keys (+ quit/save) ─────
+		if m.ZenMode {
+			switch msg.String() {
+			case "ctrl+q":
+				if m.Terminal != nil {
+					m.Terminal.Close()
+				}
+				return m, tea.Quit
+			case "ctrl+s":
+				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
+				buf := m.Tabs.ActiveBuffer()
+				if buf.Filepath != "" {
+					if err := os.WriteFile(buf.Filepath, []byte(buf.Content), 0644); err == nil {
+						m.Tabs.Buffers[m.Tabs.Active].Modified = false
+					}
+				}
+			default:
+				prevContent := m.Editor.Content
+				var cmd tea.Cmd
+				m.Editor, cmd = m.Editor.Update(msg)
+				m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
+				if m.Editor.Content != prevContent {
+					m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
+					m.Tabs.Buffers[m.Tabs.Active].Modified = true
+				}
+				cmds = append(cmds, cmd)
+			}
+			return m, tea.Batch(cmds...)
+		}
+
+		// ── Git panel: handle ctrl+f/ctrl+c/ctrl+p FIRST ─────────
+		if m.ActivePanel == PanelGit {
+			switch msg.String() {
+			case "ctrl+f", "ctrl+c", "ctrl+p", "ctrl+a",
+				"up", "down", "enter", "k", "j":
+				var cmd tea.Cmd
+				m.Git, cmd = m.Git.Update(msg)
+				return m, cmd
+			}
+		}
+
+		// ── Global shortcuts ──────────────────────────────────────
 		switch msg.String() {
 		case "ctrl+q":
 			if m.Terminal != nil {
@@ -157,6 +231,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 
+		case "ctrl+g":
+			m.setFocus(PanelGit)
+			var cmd tea.Cmd
+			m.Git, cmd = m.Git.Update(git.RefreshMsg{})
+			return m, cmd
+
 		case "ctrl+t":
 			m.Tabs.NewTab()
 			buf := m.Tabs.ActiveBuffer()
@@ -174,7 +254,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		// ctrl+n = next tab, ctrl+p = prev tab (reliable on macOS)
 		case "ctrl+n", "ctrl+tab":
 			m.Tabs.Next()
 			buf := m.Tabs.ActiveBuffer()
@@ -183,7 +262,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		case "ctrl+p", "ctrl+shift+tab":
+		case "ctrl+shift+tab":
 			m.Tabs.Prev()
 			buf := m.Tabs.ActiveBuffer()
 			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
@@ -191,8 +270,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		// alt+1-9: works in iTerm2 with "Option key sends Esc+" enabled
-		// On macOS Terminal.app, configure Option as Meta in Preferences
+		// ctrl+shift+1..9 for switching tabs by index
+		case "ctrl+shift+1", "ctrl+shift+2", "ctrl+shift+3",
+			"ctrl+shift+4", "ctrl+shift+5", "ctrl+shift+6",
+			"ctrl+shift+7", "ctrl+shift+8", "ctrl+shift+9":
+			s := msg.String()
+			idx := int(s[len(s)-1] - '1')
+			m.Tabs.SwitchTo(idx)
+			buf := m.Tabs.ActiveBuffer()
+			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
+			m.StatusBar.SetLanguage(buf.Language)
+			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
+			m.setFocus(PanelEditor)
+			return m, nil
+
+		// alt+1-9 kept for iTerm2 users
 		case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5",
 			"alt+6", "alt+7", "alt+8", "alt+9":
 			idx := int(msg.String()[len(msg.String())-1] - '1')
@@ -206,7 +298,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "ctrl+s":
 			if m.ActivePanel == PanelEditor {
-				// Sync edited content back to the active buffer
 				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
 				buf := m.Tabs.ActiveBuffer()
 				if buf.Filepath != "" {
@@ -216,15 +307,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			return m, nil
-
-		case "ctrl+g":
-			m.setFocus(PanelGit)
-			var cmd tea.Cmd
-			m.Git, cmd = m.Git.Update(git.RefreshMsg{})
-			return m, cmd
 		}
 
-		// --- Route to focused panel ---
+		// ── Route to focused panel ────────────────────────────────
 		switch m.ActivePanel {
 		case PanelExplorer:
 			var cmd tea.Cmd
@@ -234,9 +319,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			prevContent := m.Editor.Content
 			var cmd tea.Cmd
 			m.Editor, cmd = m.Editor.Update(msg)
-			// Sync cursor position to status bar (1-based display)
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
-			// Mark buffer modified if content changed
 			if m.Editor.Content != prevContent {
 				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
 				m.Tabs.Buffers[m.Tabs.Active].Modified = true
@@ -261,6 +344,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) View() string {
 	if m.Width == 0 {
 		return "Loading…"
+	}
+
+	// ── Zen mode: only tabbar + editor + statusbar ─────────────
+	if m.ZenMode {
+		m.Tabs.MaxWidth = m.Width
+		tabBar := m.Tabs.View()
+
+		m.Editor.Resize(m.editorW, m.topH)
+		editorView := m.Editor.View()
+
+		m.StatusBar.Width = m.Width
+		statusView := m.StatusBar.View()
+
+		zenBadge := lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#9D4EDD")).Bold(true).
+			Render("  ZEN ")
+		return strings.Join([]string{tabBar + zenBadge, editorView, statusView}, "\n")
 	}
 
 	// Tab bar (full width)
@@ -326,12 +426,24 @@ func (m *Model) recalcLayout() {
 		return
 	}
 
+	reserved := m.tabBarH + m.statusBarH + 1
+	totalInner := m.Height - reserved
+
+	if m.ZenMode {
+		m.explorerW = 0
+		m.editorW = m.Width
+		m.topH = totalInner
+		m.bottomH = 0
+		m.termW = 0
+		m.gitW = 0
+		m.Editor.Resize(m.editorW, m.topH)
+		m.StatusBar.Width = m.Width
+		return
+	}
+
 	m.explorerW = 28
 	m.editorW = m.Width - m.explorerW
 	m.gitW = 30
-
-	reserved := m.tabBarH + m.statusBarH + 1 // +1 for join separator
-	totalInner := m.Height - reserved
 
 	if m.TerminalVisible {
 		m.bottomH = totalInner / 3
@@ -350,17 +462,11 @@ func (m *Model) recalcLayout() {
 		m.Terminal.Resize(m.termW, m.bottomH)
 	}
 
-	// Resize editor viewport
 	m.Editor.Resize(m.editorW, m.topH)
-
-	// Resize git viewport
 	m.Git.Width = m.gitW
 	m.Git.Height = m.bottomH
-
-	// Resize explorer
 	m.Explorer.Width = m.explorerW
 	m.Explorer.Height = m.topH
-
-	// Status bar width
 	m.StatusBar.Width = m.Width
 }
+

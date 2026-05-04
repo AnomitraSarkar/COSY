@@ -66,6 +66,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// SetBranch updates the displayed branch.
+func (m *Model) SetBranch(branch string) {
+	m.Branch = branch
+}
+
 // SetCursor updates the cursor position for display.
 func (m *Model) SetCursor(row, col int) {
 	m.CursorRow = row

@@ -376,7 +376,7 @@ func (m *Model) clampCol() {
 // View renders the editor panel.
 func (m Model) View() string {
 	inner := m.Viewport.View()
-	box := styles.PanelBox(m.Focused, m.Width, m.Height)
+	box := styles.EditorPanelBox(m.Focused, m.Width, m.Height) // purple border
 	title := styles.PanelTitleStyle.Render("  " + fileIcon(m.Language) + " " + m.Filename)
 
 	// Cursor position badge — vibrant magenta

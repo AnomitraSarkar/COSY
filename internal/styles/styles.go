@@ -7,6 +7,7 @@ const (
 	ColorBackground  = lipgloss.Color("#282C34")
 	ColorTabBar      = lipgloss.Color("#21252B")
 	ColorMagenta     = lipgloss.Color("#C678DD")
+	ColorPurple      = lipgloss.Color("#9D4EDD") // vibrant purple for editor
 	ColorBlue        = lipgloss.Color("#61AFEF")
 	ColorGreen       = lipgloss.Color("#98C379")
 	ColorYellow      = lipgloss.Color("#E5C07B")
@@ -25,6 +26,10 @@ var (
 	FocusedBorder = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(ColorBlue) // Blue focus border
+
+	EditorFocusedBorder = lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(ColorPurple) // Purple for editor
 
 	UnfocusedBorder = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -101,3 +106,12 @@ func PanelBox(focused bool, w, h int) lipgloss.Style {
 	}
 	return base.Width(w - 2).Height(h - 2)
 }
+
+// EditorPanelBox returns a purple-bordered box for the editor.
+func EditorPanelBox(focused bool, w, h int) lipgloss.Style {
+	if focused {
+		return EditorFocusedBorder.Width(w - 2).Height(h - 2)
+	}
+	return UnfocusedBorder.Width(w - 2).Height(h - 2)
+}
+
