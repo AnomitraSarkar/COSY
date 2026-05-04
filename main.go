@@ -16,7 +16,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "error getting working directory: %v\n", err)
 		os.Exit(1)
 	}
-
+    fmt.Println("Initiating")
 	// If an argument is passed, use it as the working directory
 	if len(os.Args) > 1 {
 		workDir = os.Args[1]

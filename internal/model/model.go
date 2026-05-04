@@ -174,7 +174,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		case "ctrl+tab":
+		// ctrl+n = next tab, ctrl+p = prev tab (reliable on macOS)
+		case "ctrl+n", "ctrl+tab":
 			m.Tabs.Next()
 			buf := m.Tabs.ActiveBuffer()
 			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
@@ -182,7 +183,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		case "ctrl+shift+tab":
+		case "ctrl+p", "ctrl+shift+tab":
 			m.Tabs.Prev()
 			buf := m.Tabs.ActiveBuffer()
 			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
@@ -190,9 +191,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
+		// alt+1-9: works in iTerm2 with "Option key sends Esc+" enabled
+		// On macOS Terminal.app, configure Option as Meta in Preferences
 		case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5",
 			"alt+6", "alt+7", "alt+8", "alt+9":
-			idx := int(msg.String()[len(msg.String())-1]-'1')
+			idx := int(msg.String()[len(msg.String())-1] - '1')
 			m.Tabs.SwitchTo(idx)
 			buf := m.Tabs.ActiveBuffer()
 			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)

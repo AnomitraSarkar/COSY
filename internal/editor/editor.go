@@ -94,24 +94,51 @@ func (m *Model) Resize(w, h int) {
 	m.rebuildViewport()
 }
 
-// rebuildViewport re-renders all lines with cursor highlight and feeds into viewport.
+// rebuildViewport re-renders all lines with cursor highlight and block cursor char.
 func (m *Model) rebuildViewport() {
 	if len(m.HLLines) == 0 {
 		m.Viewport.SetContent(m.Content)
 		return
 	}
-	cursorLineBG := lipgloss.NewStyle().
-		Background(lipgloss.Color("#3E4451")).
-		Width(m.Viewport.Width)
+
+	lineBG := lipgloss.Color("#2C313A")
+	cursorBG := styles.ColorYellow
 
 	var sb strings.Builder
-	for i, line := range m.HLLines {
+	for i, hlLine := range m.HLLines {
 		if i == m.CursorRow {
-			// Strip trailing newline from highlighted line before applying bg
-			stripped := strings.TrimRight(line, "\n")
-			sb.WriteString(cursorLineBG.Render(stripped))
+			// Use raw (un-highlighted) line so we can inject block cursor cleanly
+			raw := ""
+			if i < len(m.Lines) {
+				raw = m.Lines[i]
+			}
+			col := m.CursorCol
+			if col > len(raw) {
+				col = len(raw)
+			}
+
+			before := raw[:col]
+			cursorChar := " " // cursor at EOL
+			after := ""
+			if col < len(raw) {
+				cursorChar = string(raw[col])
+				after = raw[col+1:]
+			}
+
+			// Pad to viewport width
+			padLen := m.Viewport.Width - len(before) - 1 - len(after)
+			if padLen < 0 {
+				padLen = 0
+			}
+
+			beforeS := lipgloss.NewStyle().Background(lineBG).Foreground(styles.ColorForeground).Render(before)
+			cursorS := lipgloss.NewStyle().Background(cursorBG).Foreground(styles.ColorDark).Bold(true).Render(cursorChar)
+			afterS := lipgloss.NewStyle().Background(lineBG).Foreground(styles.ColorForeground).Render(after)
+			padS := lipgloss.NewStyle().Background(lineBG).Render(strings.Repeat(" ", padLen))
+
+			sb.WriteString(beforeS + cursorS + afterS + padS)
 		} else {
-			sb.WriteString(line)
+			sb.WriteString(strings.TrimRight(hlLine, "\n"))
 		}
 		if i < len(m.HLLines)-1 {
 			sb.WriteByte('\n')

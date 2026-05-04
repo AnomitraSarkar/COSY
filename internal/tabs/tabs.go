@@ -147,16 +147,34 @@ const welcomeContent = "\n" +
 	" ╚██████╔╝╚██████╔╝   ██║   ██║██████╔╝███████╗\n" +
 	"  ╚═════╝  ╚═════╝    ╚═╝   ╚═╝╚═════╝ ╚══════╝\n\n" +
 	"  Terminal IDE powered by Bubble Tea\n\n" +
-	"  SHORTCUTS\n" +
+	"  NAVIGATION\n" +
 	"  " + "─────────────────────────────────────\n" +
-	"  Ctrl+F      File Explorer\n" +
-	"  Ctrl+E      Code Editor\n" +
-	"  Ctrl+J      Toggle Terminal\n" +
-	"  Ctrl+T      New Tab\n" +
-	"  Ctrl+W      Close Tab\n" +
-	"  Alt+1-9     Switch Buffer N\n" +
-	"  Ctrl+Tab    Next Tab\n" +
-	"  Ctrl+S      Save File\n" +
-	"  Backspace   (Explorer) Go up dir\n" +
-	"  Ctrl+Q      Quit\n" +
+	"  Ctrl+F        File Explorer\n" +
+	"  Ctrl+E        Code Editor\n" +
+	"  Ctrl+J        Toggle Terminal\n" +
+	"  Ctrl+G        Git Panel\n" +
+	"\n" +
+	"  TABS\n" +
+	"  " + "─────────────────────────────────────\n" +
+	"  Ctrl+T        New Tab\n" +
+	"  Ctrl+W        Close Tab\n" +
+	"  Ctrl+N        Next Tab\n" +
+	"  Ctrl+P        Prev Tab\n" +
+	"  Option+1-9    Switch to Buffer N *\n" +
+	"\n" +
+	"  EDITOR\n" +
+	"  " + "─────────────────────────────────────\n" +
+	"  Ctrl+S        Save File\n" +
+	"  Ctrl+Q        Quit\n" +
+	"  Arrows        Move cursor\n" +
+	"  Backspace     Delete char\n" +
+	"\n" +
+	"  EXPLORER\n" +
+	"  " + "─────────────────────────────────────\n" +
+	"  Backspace/-   Go up to parent dir\n" +
+	"  →/Enter       Open file / expand dir\n" +
+	"  Space         Select + move down\n" +
+	"\n" +
+	"  * In iTerm2: Preferences > Profiles >\n" +
+	"    Keys > Option key: Esc+\n" +
 	"  " + "─────────────────────────────────────\n"
