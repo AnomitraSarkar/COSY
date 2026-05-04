@@ -153,6 +153,7 @@ const welcomeContent = "\n" +
 	"  Ctrl+E        Code Editor\n" +
 	"  Ctrl+J        Toggle Terminal\n" +
 	"  Ctrl+G        Git Panel\n" +
+	"  Ctrl+R        Zen Mode\n" +
 	"\n" +
 	"  TABS\n" +
 	"  " + "─────────────────────────────────────\n" +
@@ -160,11 +161,12 @@ const welcomeContent = "\n" +
 	"  Ctrl+W        Close Tab\n" +
 	"  Ctrl+N        Next Tab\n" +
 	"  Ctrl+P        Prev Tab\n" +
-	"  Option+1-9    Switch to Buffer N *\n" +
+	"  Ctrl+B        Buffer Picker\n" +
 	"\n" +
 	"  EDITOR\n" +
 	"  " + "─────────────────────────────────────\n" +
 	"  Ctrl+S        Save File\n" +
+	"  Ctrl+V        Toggle Vim Mode\n" +
 	"  Ctrl+Q        Quit\n" +
 	"  Arrows        Move cursor\n" +
 	"  Backspace     Delete char\n" +
@@ -174,7 +176,4 @@ const welcomeContent = "\n" +
 	"  Backspace/-   Go up to parent dir\n" +
 	"  →/Enter       Open file / expand dir\n" +
 	"  Space         Select + move down\n" +
-	"\n" +
-	"  * In iTerm2: Preferences > Profiles >\n" +
-	"    Keys > Option key: Esc+\n" +
 	"  " + "─────────────────────────────────────\n"

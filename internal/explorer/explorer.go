@@ -247,6 +247,28 @@ func (m *Model) openFile() tea.Cmd {
 	}
 }
 
+// HandleMouseClick handles a mouse click at localY (relative to panel top-left border).
+func (m Model) HandleMouseClick(localY int) (Model, tea.Cmd) {
+	parent := filepath.Dir(m.Root.Path)
+	headerH := 3 // border + title + sep
+	if parent != m.Root.Path {
+		headerH = 4 // border + title + upHint + sep
+	}
+	itemIdx := localY - headerH + m.Offset
+	if itemIdx < 0 || itemIdx >= len(m.Flat) {
+		return m, nil
+	}
+	m.Cursor = itemIdx
+	m.clampScroll()
+	n := m.Flat[itemIdx]
+	if n.IsDir {
+		n.Expanded = !n.Expanded
+		m.flatten()
+		return m, nil
+	}
+	return m, m.openFile()
+}
+
 // View renders the file explorer.
 func (m Model) View() string {
 	visible := m.Height - 5 // title + sep + root line + sep + border

@@ -48,6 +48,13 @@ var LangExtMap = map[string]string{
 	".r":     "R",
 }
 
+// undoState captures editor state for undo.
+type undoState struct {
+	Lines []string
+	Row   int
+	Col   int
+}
+
 // Model is the code editor model.
 type Model struct {
 	Viewport  viewport.Model
@@ -60,7 +67,11 @@ type Model struct {
 	Width     int
 	Height    int
 	CursorRow int // 0-based line index
-	CursorCol int // 0-based column index
+	CursorCol  int // 0-based column index
+	VimMode    bool
+	VimPending string     // partial multi-key: "g", "d", "y", ""
+	YankLine   string     // last yanked line (for p/P)
+	UndoStack  []undoState
 }
 
 // New creates a new editor model.
@@ -168,6 +179,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		if m.VimMode {
+			m.handleVimKey(msg.String())
+			return m, nil
+		}
 		switch msg.Type {
 		// ── Navigation ────────────────────────────────────────────
 		case tea.KeyUp:
@@ -385,12 +400,314 @@ func (m Model) View() string {
 		Bold(true).
 		Render(fmt.Sprintf("  %d:%d", m.CursorRow+1, m.CursorCol+1))
 
+	titleLine := title + cursorBadge
+	if m.VimMode {
+		vimBadge := lipgloss.NewStyle().Foreground(styles.ColorPurple).Bold(true).Render("  VIM")
+		titleLine = titleLine + vimBadge
+	}
+
 	sep := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render(strings.Repeat("─", m.Width-4))
 
-	full := title + cursorBadge + "\n" + sep + "\n" + inner
+	full := titleLine + "\n" + sep + "\n" + inner
 	return box.Render(full)
 }
 
+
+// ── Vim mode ──────────────────────────────────────────────────────────────────
+
+// pushUndo saves current state to the undo stack (capped at 50).
+func (m *Model) pushUndo() {
+	lines := make([]string, len(m.Lines))
+	copy(lines, m.Lines)
+	m.UndoStack = append(m.UndoStack, undoState{Lines: lines, Row: m.CursorRow, Col: m.CursorCol})
+	if len(m.UndoStack) > 50 {
+		m.UndoStack = m.UndoStack[1:]
+	}
+}
+
+// handleVimKey dispatches a vim key press.
+func (m *Model) handleVimKey(key string) bool {
+	switch m.VimPending {
+	case "g":
+		if key == "g" {
+			m.CursorRow = 0
+			m.CursorCol = 0
+			m.rebuildViewport()
+			m.Viewport.GotoTop()
+		}
+		m.VimPending = ""
+		return true
+	case "d":
+		switch key {
+		case "d":
+			m.pushUndo()
+			if len(m.Lines) == 1 {
+				m.Lines[0] = ""
+			} else {
+				m.Lines = append(m.Lines[:m.CursorRow], m.Lines[m.CursorRow+1:]...)
+				if m.CursorRow >= len(m.Lines) {
+					m.CursorRow = len(m.Lines) - 1
+				}
+			}
+			m.clampCol()
+			m.syncContent()
+		case "w":
+			m.pushUndo()
+			if m.CursorRow < len(m.Lines) {
+				line := m.Lines[m.CursorRow]
+				next := nextWordStart(line, m.CursorCol)
+				m.Lines[m.CursorRow] = line[:m.CursorCol] + line[next:]
+				m.syncContent()
+			}
+		case "$":
+			m.pushUndo()
+			if m.CursorRow < len(m.Lines) {
+				line := m.Lines[m.CursorRow]
+				if m.CursorCol < len(line) {
+					m.Lines[m.CursorRow] = line[:m.CursorCol]
+					m.syncContent()
+				}
+			}
+		case "0":
+			m.pushUndo()
+			if m.CursorRow < len(m.Lines) {
+				line := m.Lines[m.CursorRow]
+				m.Lines[m.CursorRow] = line[m.CursorCol:]
+				m.CursorCol = 0
+				m.syncContent()
+			}
+		}
+		m.VimPending = ""
+		return true
+	case "y":
+		if key == "y" && m.CursorRow < len(m.Lines) {
+			m.YankLine = m.Lines[m.CursorRow]
+		}
+		m.VimPending = ""
+		return true
+	}
+
+	// Normal vim commands (no pending prefix)
+	switch key {
+	case "h":
+		if m.CursorCol > 0 {
+			m.CursorCol--
+			m.rebuildViewport()
+		}
+	case "l":
+		if m.CursorRow < len(m.Lines) && m.CursorCol < len(m.Lines[m.CursorRow]) {
+			m.CursorCol++
+			m.rebuildViewport()
+		}
+	case "j":
+		if m.CursorRow < len(m.Lines)-1 {
+			m.CursorRow++
+			m.clampCol()
+			m.rebuildViewport()
+			m.scrollToCursor()
+		}
+	case "k":
+		if m.CursorRow > 0 {
+			m.CursorRow--
+			m.clampCol()
+			m.rebuildViewport()
+			m.scrollToCursor()
+		}
+	case "w":
+		if m.CursorRow < len(m.Lines) {
+			line := m.Lines[m.CursorRow]
+			next := nextWordStart(line, m.CursorCol)
+			if next == m.CursorCol && m.CursorRow < len(m.Lines)-1 {
+				m.CursorRow++
+				m.CursorCol = 0
+			} else {
+				m.CursorCol = next
+			}
+			m.rebuildViewport()
+			m.scrollToCursor()
+		}
+	case "b":
+		if m.CursorRow < len(m.Lines) {
+			next := prevWordStart(m.Lines[m.CursorRow], m.CursorCol)
+			if next == m.CursorCol && m.CursorRow > 0 {
+				m.CursorRow--
+				m.CursorCol = len(m.Lines[m.CursorRow])
+			} else {
+				m.CursorCol = next
+			}
+			m.rebuildViewport()
+			m.scrollToCursor()
+		}
+	case "e":
+		if m.CursorRow < len(m.Lines) {
+			line := m.Lines[m.CursorRow]
+			next := wordEnd(line, m.CursorCol)
+			if next == m.CursorCol && m.CursorRow < len(m.Lines)-1 {
+				m.CursorRow++
+				m.CursorCol = wordEnd(m.Lines[m.CursorRow], 0)
+			} else {
+				m.CursorCol = next
+			}
+			m.rebuildViewport()
+			m.scrollToCursor()
+		}
+	case "0":
+		m.CursorCol = 0
+		m.rebuildViewport()
+	case "$":
+		if m.CursorRow < len(m.Lines) {
+			m.CursorCol = len(m.Lines[m.CursorRow])
+			if m.CursorCol > 0 {
+				m.CursorCol--
+			}
+			m.rebuildViewport()
+		}
+	case "^":
+		if m.CursorRow < len(m.Lines) {
+			line := m.Lines[m.CursorRow]
+			for i, c := range line {
+				if c != ' ' && c != '\t' {
+					m.CursorCol = i
+					m.rebuildViewport()
+					return true
+				}
+			}
+			m.CursorCol = 0
+			m.rebuildViewport()
+		}
+	case "G":
+		m.CursorRow = len(m.Lines) - 1
+		if m.CursorRow < 0 {
+			m.CursorRow = 0
+		}
+		m.clampCol()
+		m.rebuildViewport()
+		m.scrollToCursor()
+	case "x":
+		m.pushUndo()
+		m.deleteForward()
+	case "X":
+		m.pushUndo()
+		m.deleteBackward()
+	case "u":
+		if len(m.UndoStack) > 0 {
+			state := m.UndoStack[len(m.UndoStack)-1]
+			m.UndoStack = m.UndoStack[:len(m.UndoStack)-1]
+			m.Lines = make([]string, len(state.Lines))
+			copy(m.Lines, state.Lines)
+			m.CursorRow = state.Row
+			m.CursorCol = state.Col
+			m.syncContent()
+		}
+	case "p":
+		if m.YankLine != "" {
+			m.pushUndo()
+			insert := m.CursorRow + 1
+			newLines := make([]string, 0, len(m.Lines)+1)
+			newLines = append(newLines, m.Lines[:insert]...)
+			newLines = append(newLines, m.YankLine)
+			newLines = append(newLines, m.Lines[insert:]...)
+			m.Lines = newLines
+			m.CursorRow++
+			m.CursorCol = 0
+			m.syncContent()
+		}
+	case "P":
+		if m.YankLine != "" {
+			m.pushUndo()
+			newLines := make([]string, 0, len(m.Lines)+1)
+			newLines = append(newLines, m.Lines[:m.CursorRow]...)
+			newLines = append(newLines, m.YankLine)
+			newLines = append(newLines, m.Lines[m.CursorRow:]...)
+			m.Lines = newLines
+			m.CursorCol = 0
+			m.syncContent()
+		}
+	case "esc":
+		m.VimPending = ""
+	case "g":
+		m.VimPending = "g"
+	case "d":
+		m.VimPending = "d"
+	case "y":
+		m.VimPending = "y"
+	default:
+		return false
+	}
+	return true
+}
+
+// nextWordStart returns the index of the start of the next word after pos.
+func nextWordStart(s string, pos int) int {
+	n := len(s)
+	i := pos
+	for i < n && s[i] != ' ' && s[i] != '\t' {
+		i++
+	}
+	for i < n && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	return i
+}
+
+// prevWordStart returns the index of the start of the previous/current word.
+func prevWordStart(s string, pos int) int {
+	if pos <= 0 {
+		return 0
+	}
+	i := pos - 1
+	for i > 0 && (s[i] == ' ' || s[i] == '\t') {
+		i--
+	}
+	for i > 0 && s[i-1] != ' ' && s[i-1] != '\t' {
+		i--
+	}
+	return i
+}
+
+// wordEnd returns the index of the last char of the current/next word.
+func wordEnd(s string, pos int) int {
+	n := len(s)
+	if n == 0 || pos >= n {
+		return pos
+	}
+	i := pos
+	if s[i] == ' ' || s[i] == '\t' {
+		for i < n && (s[i] == ' ' || s[i] == '\t') {
+			i++
+		}
+	}
+	for i < n-1 && s[i+1] != ' ' && s[i+1] != '\t' {
+		i++
+	}
+	return i
+}
+
+// HandleMouseClick moves the cursor to the clicked position.
+// localX/localY are relative to the editor panel's top-left corner.
+func (m *Model) HandleMouseClick(localX, localY int) {
+	contentRow := localY - 3 + m.Viewport.YOffset
+	contentCol := localX - 1
+	if contentRow < 0 {
+		contentRow = 0
+	}
+	if contentRow >= len(m.Lines) {
+		contentRow = len(m.Lines) - 1
+	}
+	if contentRow < 0 {
+		contentRow = 0
+	}
+	if contentCol < 0 {
+		contentCol = 0
+	}
+	if contentRow < len(m.Lines) && contentCol > len(m.Lines[contentRow]) {
+		contentCol = len(m.Lines[contentRow])
+	}
+	m.CursorRow = contentRow
+	m.CursorCol = contentCol
+	m.rebuildViewport()
+	m.scrollToCursor()
+}
 
 // highlightLines tokenizes content and returns one string per line with ANSI codes.
 func highlightLines(content, lang string) []string {

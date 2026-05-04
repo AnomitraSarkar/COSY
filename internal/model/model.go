@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"gotide/internal/explorer"
 	"gotide/internal/git"
 	"gotide/internal/statusbar"
+	"gotide/internal/styles"
 	"gotide/internal/tabs"
 	"gotide/internal/terminal"
 
@@ -22,6 +24,15 @@ type termRefreshMsg struct{}
 
 // gitRefreshMsg drives periodic git refresh.
 type gitRefreshMsg struct{}
+
+// dialogKind identifies which dialog is open.
+type dialogKind int
+
+const (
+	dialogNone    dialogKind = iota
+	dialogSave               // save-as: enter filename
+	dialogBufPick            // buffer picker
+)
 
 // Panel identifies which panel currently has focus.
 type Panel int
@@ -61,6 +72,12 @@ type Model struct {
 	statusBarH int
 
 	WorkDir string
+
+	// Dialog state
+	DialogKind   dialogKind
+	DialogInput  string
+	DialogCursor int
+	BufPickerSel int // currently highlighted buffer in picker
 }
 
 // New creates the root model.
@@ -153,9 +170,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setFocus(PanelEditor)
 		return m, nil
 
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case tea.KeyMsg:
+		// ── Handle active dialog first ────────────────────────────
+		if m.DialogKind != dialogNone {
+			return m.updateDialog(msg)
+		}
+
 		// ── Zen mode toggle ──────────────────────────────────────
-		if msg.String() == "ctrl+m" {
+		if msg.String() == "ctrl+r" {
 			m.ZenMode = !m.ZenMode
 			m.recalcLayout()
 			if m.ZenMode {
@@ -172,6 +197,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.Terminal.Close()
 				}
 				return m, tea.Quit
+			case "ctrl+r":
+				m.ZenMode = false
+				m.recalcLayout()
+				return m, nil
 			case "ctrl+s":
 				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
 				buf := m.Tabs.ActiveBuffer()
@@ -179,6 +208,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if err := os.WriteFile(buf.Filepath, []byte(buf.Content), 0644); err == nil {
 						m.Tabs.Buffers[m.Tabs.Active].Modified = false
 					}
+				} else {
+					m.DialogKind = dialogSave
+					m.DialogInput = buf.Filename
+					m.DialogCursor = len(buf.Filename)
+					return m, nil
 				}
 			default:
 				prevContent := m.Editor.Content
@@ -270,20 +304,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
 			return m, nil
 
-		// ctrl+shift+1..9 for switching tabs by index
-		case "ctrl+shift+1", "ctrl+shift+2", "ctrl+shift+3",
-			"ctrl+shift+4", "ctrl+shift+5", "ctrl+shift+6",
-			"ctrl+shift+7", "ctrl+shift+8", "ctrl+shift+9":
-			s := msg.String()
-			idx := int(s[len(s)-1] - '1')
-			m.Tabs.SwitchTo(idx)
-			buf := m.Tabs.ActiveBuffer()
-			m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
-			m.StatusBar.SetLanguage(buf.Language)
-			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
-			m.setFocus(PanelEditor)
-			return m, nil
-
 		// alt+1-9 kept for iTerm2 users
 		case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5",
 			"alt+6", "alt+7", "alt+8", "alt+9":
@@ -296,6 +316,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setFocus(PanelEditor)
 			return m, nil
 
+		case "ctrl+v":
+			if m.ActivePanel == PanelEditor {
+				m.Editor.VimMode = !m.Editor.VimMode
+				m.Editor.VimPending = ""
+			}
+			return m, nil
+
+		case "ctrl+b":
+			m.DialogKind = dialogBufPick
+			m.DialogInput = ""
+			m.BufPickerSel = m.Tabs.Active
+			return m, nil
+
 		case "ctrl+s":
 			if m.ActivePanel == PanelEditor {
 				m.Tabs.Buffers[m.Tabs.Active].Content = m.Editor.Content
@@ -304,6 +337,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if err := os.WriteFile(buf.Filepath, []byte(buf.Content), 0644); err == nil {
 						m.Tabs.Buffers[m.Tabs.Active].Modified = false
 					}
+				} else {
+					m.DialogKind = dialogSave
+					m.DialogInput = buf.Filename
+					m.DialogCursor = len(buf.Filename)
+					return m, nil
 				}
 			}
 			return m, nil
@@ -346,6 +384,11 @@ func (m Model) View() string {
 		return "Loading…"
 	}
 
+	if m.DialogKind != dialogNone {
+		dialogBox := m.renderDialog()
+		return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, dialogBox)
+	}
+
 	// ── Zen mode: only tabbar + editor + statusbar ─────────────
 	if m.ZenMode {
 		m.Tabs.MaxWidth = m.Width
@@ -359,7 +402,7 @@ func (m Model) View() string {
 
 		zenBadge := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#9D4EDD")).Bold(true).
-			Render("  ZEN ")
+			Render("  ZEN  ctrl+r to exit ")
 		return strings.Join([]string{tabBar + zenBadge, editorView, statusView}, "\n")
 	}
 
@@ -469,4 +512,227 @@ func (m *Model) recalcLayout() {
 	m.Explorer.Height = m.topH
 	m.StatusBar.Width = m.Width
 }
+
+// ── Dialog handling ───────────────────────────────────────────────────────────
+
+// updateDialog handles key events when a dialog is active.
+func (m Model) updateDialog(msg tea.KeyMsg) (Model, tea.Cmd) {
+	switch m.DialogKind {
+	case dialogSave:
+		switch msg.Type {
+		case tea.KeyEsc:
+			m.DialogKind = dialogNone
+		case tea.KeyEnter:
+			if m.DialogInput != "" {
+				newPath := filepath.Join(m.WorkDir, m.DialogInput)
+				buf := m.Tabs.ActiveBuffer()
+				if err := os.WriteFile(newPath, []byte(buf.Content), 0644); err == nil {
+					m.Tabs.Buffers[m.Tabs.Active].Filepath = newPath
+					m.Tabs.Buffers[m.Tabs.Active].Filename = m.DialogInput
+					m.Tabs.Buffers[m.Tabs.Active].Modified = false
+					m.Editor.Filename = m.DialogInput
+				}
+			}
+			m.DialogKind = dialogNone
+		case tea.KeyLeft:
+			if m.DialogCursor > 0 {
+				m.DialogCursor--
+			}
+		case tea.KeyRight:
+			if m.DialogCursor < len(m.DialogInput) {
+				m.DialogCursor++
+			}
+		case tea.KeyBackspace:
+			if m.DialogCursor > 0 {
+				m.DialogInput = m.DialogInput[:m.DialogCursor-1] + m.DialogInput[m.DialogCursor:]
+				m.DialogCursor--
+			}
+		case tea.KeyRunes:
+			s := string(msg.Runes)
+			m.DialogInput = m.DialogInput[:m.DialogCursor] + s + m.DialogInput[m.DialogCursor:]
+			m.DialogCursor += len(s)
+		case tea.KeySpace:
+			m.DialogInput = m.DialogInput[:m.DialogCursor] + " " + m.DialogInput[m.DialogCursor:]
+			m.DialogCursor++
+		}
+
+	case dialogBufPick:
+		switch msg.Type {
+		case tea.KeyEsc:
+			m.DialogKind = dialogNone
+		case tea.KeyEnter:
+			m.switchToBuffer(m.BufPickerSel)
+			m.DialogKind = dialogNone
+		case tea.KeyUp:
+			if m.BufPickerSel > 0 {
+				m.BufPickerSel--
+			}
+		case tea.KeyDown:
+			if m.BufPickerSel < len(m.Tabs.Buffers)-1 {
+				m.BufPickerSel++
+			}
+		case tea.KeyBackspace:
+			if len(m.DialogInput) > 0 {
+				m.DialogInput = m.DialogInput[:len(m.DialogInput)-1]
+				m.updateBufPickerSel()
+			}
+		case tea.KeyRunes:
+			if len(msg.Runes) == 1 {
+				r := msg.Runes[0]
+				if r >= '1' && r <= '9' {
+					idx := int(r - '1')
+					if idx < len(m.Tabs.Buffers) {
+						m.switchToBuffer(idx)
+						m.DialogKind = dialogNone
+						return m, nil
+					}
+				}
+			}
+			m.DialogInput += string(msg.Runes)
+			m.updateBufPickerSel()
+		}
+	}
+	return m, nil
+}
+
+// switchToBuffer switches to a buffer by index and loads it into the editor.
+func (m *Model) switchToBuffer(idx int) {
+	if idx < 0 || idx >= len(m.Tabs.Buffers) {
+		return
+	}
+	m.Tabs.Active = idx
+	buf := m.Tabs.ActiveBuffer()
+	m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
+	m.StatusBar.SetLanguage(buf.Language)
+	m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
+	m.setFocus(PanelEditor)
+}
+
+// updateBufPickerSel updates BufPickerSel to the first buffer matching DialogInput.
+func (m *Model) updateBufPickerSel() {
+	if m.DialogInput == "" {
+		return
+	}
+	filter := strings.ToLower(m.DialogInput)
+	for i, b := range m.Tabs.Buffers {
+		if strings.Contains(strings.ToLower(b.Filename), filter) {
+			m.BufPickerSel = i
+			return
+		}
+	}
+}
+
+// renderDialog renders the active dialog box.
+func (m Model) renderDialog() string {
+	box := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(styles.ColorBlue).
+		Padding(1, 2).
+		Width(52)
+
+	switch m.DialogKind {
+	case dialogSave:
+		title := lipgloss.NewStyle().Foreground(styles.ColorBlue).Bold(true).Render(" Save As")
+		cursor := m.DialogCursor
+		if cursor > len(m.DialogInput) {
+			cursor = len(m.DialogInput)
+		}
+		before := m.DialogInput[:cursor]
+		cursorCh := "█"
+		after := m.DialogInput[cursor:]
+		inputLine := lipgloss.NewStyle().Foreground(styles.ColorForeground).Render(before) +
+			lipgloss.NewStyle().Foreground(styles.ColorYellow).Bold(true).Render(cursorCh) +
+			lipgloss.NewStyle().Foreground(styles.ColorForeground).Render(after)
+		hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render("Enter ✓   Esc ✗")
+		content := title + "\n\n Filename: " + inputLine + "\n\n " + hint
+		return box.Render(content)
+
+	case dialogBufPick:
+		title := lipgloss.NewStyle().Foreground(styles.ColorBlue).Bold(true).Render(" Buffers")
+		filterLine := " Filter: " + lipgloss.NewStyle().Foreground(styles.ColorYellow).Render(m.DialogInput+"█")
+		filter := strings.ToLower(m.DialogInput)
+		var sb strings.Builder
+		for i, b := range m.Tabs.Buffers {
+			name := b.Filename
+			if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
+				continue
+			}
+			label := fmt.Sprintf(" %d: %s", i+1, name)
+			if b.Modified {
+				label += " ●"
+			}
+			if i == m.BufPickerSel {
+				sb.WriteString(lipgloss.NewStyle().Foreground(styles.ColorYellow).Bold(true).Render(label))
+			} else {
+				sb.WriteString(lipgloss.NewStyle().Foreground(styles.ColorForeground).Render(label))
+			}
+			sb.WriteByte('\n')
+		}
+		hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render(" ↑↓ navigate   Enter select   Esc close")
+		return box.Render(title + "\n" + filterLine + "\n\n" + sb.String() + "\n" + hint)
+	}
+	return ""
+}
+
+// handleMouse routes mouse events to the appropriate panel.
+func (m Model) handleMouse(msg tea.MouseMsg) (Model, tea.Cmd) {
+	x, y := msg.X, msg.Y
+
+	if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress {
+		// Tab bar (row 0)
+		if y == 0 {
+			numTabs := len(m.Tabs.Buffers)
+			if numTabs > 0 {
+				tabW := m.Width / numTabs
+				if tabW < 1 {
+					tabW = 1
+				}
+				idx := x / tabW
+				if idx >= numTabs {
+					idx = numTabs - 1
+				}
+				m.Tabs.SwitchTo(idx)
+				buf := m.Tabs.ActiveBuffer()
+				m.Editor.SetContent(buf.Content, buf.Filename, buf.Language)
+				m.StatusBar.SetLanguage(buf.Language)
+				m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
+				m.setFocus(PanelEditor)
+			}
+			return m, nil
+		}
+
+		// Explorer panel
+		if !m.ZenMode && x < m.explorerW && y >= 1 && y <= m.topH {
+			localY := y - 1
+			var cmd tea.Cmd
+			m.Explorer, cmd = m.Explorer.HandleMouseClick(localY)
+			m.setFocus(PanelExplorer)
+			return m, cmd
+		}
+
+		// Editor panel
+		if y >= 1 && y <= m.topH {
+			if m.ZenMode || x >= m.explorerW {
+				localX := x - m.explorerW
+				localY := y - 1
+				m.Editor.HandleMouseClick(localX, localY)
+				m.setFocus(PanelEditor)
+			}
+			return m, nil
+		}
+	}
+
+	// Mouse wheel in editor area
+	if (msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) &&
+		y >= 1 && y <= m.topH {
+		if m.ZenMode || x >= m.explorerW {
+			var cmd tea.Cmd
+			m.Editor.Viewport, cmd = m.Editor.Viewport.Update(msg)
+			return m, cmd
+		}
+	}
+
+	return m, nil
+}
+
 
