@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"quazi/internal/styles"
+	"cosy/internal/styles"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -140,12 +140,12 @@ func (m Model) View() string {
 }
 
 const welcomeContent = "\n" +
-	"  ██████╗  ██╗   ██╗  █████╗  ███████╗ ██╗\n" +
-	" ██╔═══██╗ ██║   ██║ ██╔══██╗   ╔══╝  ██║\n" +
-	" ██║   ██║ ██║   ██║ ███████║  ╔══╝   ██║\n" +
-	" ██║▄▄ ██║ ██║   ██║ ██╔══██║ ╔══╝    ██║\n" +
-	"  ╚██████╔╝  ╚████╔╝  ██║  ██║ ███████╗ ██║\n" +
-	"   ╚══▀▀═╝   ╚═══╝   ╚═╝  ╚═╝ ╚══════╝ ╚═╝\n\n" +
+	" ██████╗ ██████╗ ███████╗██╗   ██╗\n" +
+	" ██╔════╝██╔═══██╗██╔════╝╚██╗ ██╔╝\n" +
+	" ██║     ██║   ██║███████╗ ╚████╔╝\n" +
+	" ██║     ██║   ██║╚════██║  ╚██╔╝\n" +
+	" ╚██████╗╚██████╔╝███████║   ██║\n" +
+	"  ╚═════╝ ╚═════╝ ╚══════╝   ╚═╝\n\n" +
 	"  A  Terminal  IDE  built  with  Go  +  Bubble Tea\n" +
 	"  ─────────────────────────────────────────────────\n\n" +
 	"  NAVIGATION                 TABS\n" +
@@ -180,6 +180,8 @@ const welcomeContent = "\n" +
 	"  ↑↓ / j k        Navigate items\n" +
 	"  Enter / →       Open file / expand dir\n" +
 	"  ← / backspace   Collapse / go to parent dir\n" +
+	"  O               Set folder as root\n" +
+	"  .               Toggle hidden files\n" +
 	"  Space           Select (multi-select)\n" +
 	"  Enter           Open all selected files\n" +
 	"  a               New file in current dir\n" +

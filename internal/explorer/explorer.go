@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"quazi/internal/styles"
+	"cosy/internal/styles"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -41,14 +41,15 @@ type Node struct {
 
 // Model is the file explorer model.
 type Model struct {
-	Root     *Node
-	Flat     []*Node // flattened visible nodes
-	Cursor   int
-	Selected map[string]bool
-	Focused  bool
-	Width    int
-	Height   int
-	Offset   int // scroll offset
+	Root       *Node
+	Flat       []*Node // flattened visible nodes
+	Cursor     int
+	Selected   map[string]bool
+	Focused    bool
+	Width      int
+	Height     int
+	Offset     int  // scroll offset
+	ShowHidden bool // toggle with "."
 }
 
 // New creates an explorer rooted at dir.
@@ -66,15 +67,12 @@ func New(dir string) Model {
 		Width:    30,
 		Height:   20,
 	}
-	loadChildren(root)
+	loadChildren(root, false)
 	m.flatten()
 	return m
 }
 
-func loadChildren(n *Node) {
-	if n.Loaded {
-		return
-	}
+func loadChildren(n *Node, showHidden bool) {
 	entries, err := os.ReadDir(n.Path)
 	if err != nil {
 		n.Loaded = true
@@ -82,8 +80,7 @@ func loadChildren(n *Node) {
 	}
 	n.Children = nil
 	for _, e := range entries {
-		// Skip hidden files/dirs (starting with .)
-		if strings.HasPrefix(e.Name(), ".") {
+		if !showHidden && strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		child := &Node{
@@ -106,7 +103,7 @@ func (m *Model) flatten() {
 		}
 		if n.IsDir && n.Expanded {
 			if !n.Loaded {
-				loadChildren(n)
+				loadChildren(n, m.ShowHidden)
 			}
 			for _, c := range n.Children {
 				walk(c)
@@ -226,6 +223,30 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case "backspace", "-":
 			// Navigate up to parent directory
 			m.goUpDir()
+		case ".":
+			// Toggle hidden files
+			m.ShowHidden = !m.ShowHidden
+			m.resetLoaded(m.Root)
+			m.flatten()
+		case "O":
+			// Re-root explorer at the selected directory
+			if m.Cursor < len(m.Flat) {
+				n := m.Flat[m.Cursor]
+				if n.IsDir {
+					newRoot := &Node{
+						Name:     n.Name,
+						Path:     n.Path,
+						IsDir:    true,
+						Depth:    0,
+						Expanded: true,
+					}
+					loadChildren(newRoot, m.ShowHidden)
+					m.Root = newRoot
+					m.Cursor = 0
+					m.Offset = 0
+					m.flatten()
+				}
+			}
 		}
 	}
 	return m, nil
@@ -244,7 +265,7 @@ func (m *Model) goUpDir() {
 		Depth:    0,
 		Expanded: true,
 	}
-	loadChildren(newRoot)
+	loadChildren(newRoot, m.ShowHidden)
 	// Re-expand the child that was the old root
 	for _, child := range newRoot.Children {
 		if child.Path == m.Root.Path {
@@ -267,6 +288,12 @@ func (m *Model) goToParent(n *Node) {
 			return
 		}
 	}
+}
+
+// resetLoaded recursively marks all nodes as not loaded so the next flatten reloads from disk.
+func (m *Model) resetLoaded(n *Node) {
+	n.Loaded = false
+	n.Children = nil
 }
 
 func (m *Model) clampScroll() {
@@ -303,22 +330,23 @@ func (m *Model) openFile() tea.Cmd {
 	}
 }
 
-// Refresh reloads the tree from disk without changing root.
+// Refresh reloads the tree from disk without changing root or showHidden setting.
 func (m *Model) Refresh() {
-	m.Root.Loaded = false
-	for _, n := range m.Flat {
+	var resetAll func(n *Node)
+	resetAll = func(n *Node) {
 		n.Loaded = false
+		for _, c := range n.Children {
+			resetAll(c)
+		}
+		n.Children = nil
 	}
+	resetAll(m.Root)
 	m.flatten()
 }
 
 // HandleMouseClick handles a mouse click at localY (relative to panel top-left border).
 func (m Model) HandleMouseClick(localY int) (Model, tea.Cmd) {
-	parent := filepath.Dir(m.Root.Path)
-	headerH := 3 // border + title + sep
-	if parent != m.Root.Path {
-		headerH = 4 // border + title + upHint + sep
-	}
+	headerH := 4 // border + title + hint + sep (always shown now)
 	itemIdx := localY - headerH + m.Offset
 	if itemIdx < 0 || itemIdx >= len(m.Flat) {
 		return m, nil
@@ -336,7 +364,7 @@ func (m Model) HandleMouseClick(localY int) (Model, tea.Cmd) {
 
 // View renders the file explorer.
 func (m Model) View() string {
-	visible := m.Height - 5 // title + sep + root line + sep + border
+	visible := m.Height - 6 // title + hint + sep + border (always show hint now)
 	if visible < 1 {
 		visible = 1
 	}
@@ -352,7 +380,12 @@ func (m Model) View() string {
 	if parent != m.Root.Path {
 		upHint := lipgloss.NewStyle().
 			Foreground(styles.ColorMuted).
-			Render("  ↑ .. (backspace)")
+			Render("  ↑ .. (backspace)  .=hidden  O=root")
+		lines = append(lines, upHint)
+	} else {
+		upHint := lipgloss.NewStyle().
+			Foreground(styles.ColorMuted).
+			Render("  .=hidden  O=set root")
 		lines = append(lines, upHint)
 	}
 

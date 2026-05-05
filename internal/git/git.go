@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"quazi/internal/styles"
+	"cosy/internal/styles"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/bubbles/viewport"

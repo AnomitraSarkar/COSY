@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"quazi/internal/styles"
+	"cosy/internal/styles"
 
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"

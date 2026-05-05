@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"quazi/internal/editor"
-	"quazi/internal/explorer"
-	"quazi/internal/git"
-	"quazi/internal/statusbar"
-	"quazi/internal/styles"
-	"quazi/internal/tabs"
-	"quazi/internal/terminal"
+	"cosy/internal/editor"
+	"cosy/internal/explorer"
+	"cosy/internal/git"
+	"cosy/internal/statusbar"
+	"cosy/internal/styles"
+	"cosy/internal/tabs"
+	"cosy/internal/terminal"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -24,6 +24,9 @@ type termRefreshMsg struct{}
 
 // gitRefreshMsg drives periodic git refresh.
 type gitRefreshMsg struct{}
+
+// explorerRefreshMsg drives periodic file-tree sync.
+type explorerRefreshMsg struct{}
 
 // dialogKind identifies which dialog is open.
 type dialogKind int
@@ -118,6 +121,7 @@ func (m Model) Init() tea.Cmd {
 		m.StatusBar.Init(),
 		termRefreshTick(),
 		gitRefreshTick(),
+		explorerRefreshTick(),
 	)
 }
 
@@ -130,6 +134,12 @@ func termRefreshTick() tea.Cmd {
 func gitRefreshTick() tea.Cmd {
 	return tea.Tick(2*time.Second, func(t time.Time) tea.Msg {
 		return gitRefreshMsg{}
+	})
+}
+
+func explorerRefreshTick() tea.Cmd {
+	return tea.Tick(3*time.Second, func(t time.Time) tea.Msg {
+		return explorerRefreshMsg{}
 	})
 }
 
@@ -157,6 +167,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Git.Refresh()
 		m.StatusBar.SetBranch(m.Git.Branch)
 		return m, gitRefreshTick()
+
+	case explorerRefreshMsg:
+		m.Explorer.Refresh()
+		return m, explorerRefreshTick()
 
 	case git.OpResultMsg:
 		var cmd tea.Cmd
@@ -865,7 +879,7 @@ func (m Model) renderHelp() string {
 	}
 
 	title := lipgloss.NewStyle().Foreground(styles.ColorPurple).Bold(true).
-		Render("  QUAZI  —  Key Bindings")
+		Render("  COSY  —  Key Bindings")
 	sep := lipgloss.NewStyle().Foreground(styles.ColorMuted).
 		Render(strings.Repeat("─", 54))
 
@@ -905,6 +919,8 @@ func (m Model) renderHelp() string {
 		col("↑↓ / j k", "Navigate") + "\n" +
 		col("Enter / →", "Open file / expand dir") + "\n" +
 		col("← / backspace", "Collapse / go to parent dir") + "\n" +
+		col("O", "Set folder as root") + "\n" +
+		col(".", "Toggle hidden files") + "\n" +
 		col("Space", "Select + move down") + "\n\n" +
 		sep + "\n" +
 		dim("  Press any key to dismiss  ·  ctrl+? to reopen")

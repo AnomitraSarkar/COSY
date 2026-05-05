@@ -1,4 +1,4 @@
-module quazi
+module cosy
 
 go 1.26.1
 
