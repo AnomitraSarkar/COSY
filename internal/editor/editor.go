@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gotide/internal/styles"
+	"quazi/internal/styles"
 
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"

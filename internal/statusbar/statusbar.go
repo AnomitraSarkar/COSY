@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gotide/internal/styles"
+	"quazi/internal/styles"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"

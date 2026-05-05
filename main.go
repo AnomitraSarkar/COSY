@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	appmodel "gotide/internal/model"
-	"gotide/internal/terminal"
+	appmodel "quazi/internal/model"
+	"quazi/internal/terminal"
 
 	tea "github.com/charmbracelet/bubbletea"
 )

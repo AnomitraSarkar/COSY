@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gotide/internal/styles"
+	"quazi/internal/styles"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -140,40 +140,50 @@ func (m Model) View() string {
 }
 
 const welcomeContent = "\n" +
-	"  ██████╗  ██████╗ ████████╗██╗██████╗ ███████╗\n" +
-	" ██╔════╝ ██╔═══██╗╚══██╔══╝██║██╔══██╗██╔════╝\n" +
-	" ██║  ███╗██║   ██║   ██║   ██║██║  ██║█████╗  \n" +
-	" ██║   ██║██║   ██║   ██║   ██║██║  ██║██╔══╝  \n" +
-	" ╚██████╔╝╚██████╔╝   ██║   ██║██████╔╝███████╗\n" +
-	"  ╚═════╝  ╚═════╝    ╚═╝   ╚═╝╚═════╝ ╚══════╝\n\n" +
-	"  Terminal IDE powered by Bubble Tea\n\n" +
-	"  NAVIGATION\n" +
-	"  " + "─────────────────────────────────────\n" +
-	"  Ctrl+F        File Explorer\n" +
-	"  Ctrl+E        Code Editor\n" +
-	"  Ctrl+J        Toggle Terminal\n" +
-	"  Ctrl+G        Git Panel\n" +
-	"  Ctrl+R        Zen Mode\n" +
-	"\n" +
-	"  TABS\n" +
-	"  " + "─────────────────────────────────────\n" +
-	"  Ctrl+T        New Tab\n" +
-	"  Ctrl+W        Close Tab\n" +
-	"  Ctrl+N        Next Tab\n" +
-	"  Ctrl+P        Prev Tab\n" +
-	"  Ctrl+B        Buffer Picker\n" +
-	"\n" +
+	"  ██████╗  ██╗   ██╗  █████╗  ███████╗ ██╗\n" +
+	" ██╔═══██╗ ██║   ██║ ██╔══██╗   ╔══╝  ██║\n" +
+	" ██║   ██║ ██║   ██║ ███████║  ╔══╝   ██║\n" +
+	" ██║▄▄ ██║ ██║   ██║ ██╔══██║ ╔══╝    ██║\n" +
+	"  ╚██████╔╝  ╚████╔╝  ██║  ██║ ███████╗ ██║\n" +
+	"   ╚══▀▀═╝   ╚═══╝   ╚═╝  ╚═╝ ╚══════╝ ╚═╝\n\n" +
+	"  A  Terminal  IDE  built  with  Go  +  Bubble Tea\n" +
+	"  ─────────────────────────────────────────────────\n\n" +
+	"  NAVIGATION                 TABS\n" +
+	"  ─────────────────────────  ─────────────────────────\n" +
+	"  ctrl+f   File Explorer     ctrl+t   New Tab\n" +
+	"  ctrl+e   Code Editor       ctrl+w   Close Tab\n" +
+	"  ctrl+g   Git Panel         ctrl+n   Next Tab\n" +
+	"  ctrl+j   Toggle Terminal   ctrl+p   Prev Tab\n" +
+	"  ctrl+r   Zen Mode          ctrl+b   Buffer Picker\n\n" +
 	"  EDITOR\n" +
-	"  " + "─────────────────────────────────────\n" +
-	"  Ctrl+S        Save File\n" +
-	"  Ctrl+V        Toggle Vim Mode\n" +
-	"  Ctrl+Q        Quit\n" +
-	"  Arrows        Move cursor\n" +
-	"  Backspace     Delete char\n" +
-	"\n" +
-	"  EXPLORER\n" +
-	"  " + "─────────────────────────────────────\n" +
-	"  Backspace/-   Go up to parent dir\n" +
-	"  →/Enter       Open file / expand dir\n" +
-	"  Space         Select + move down\n" +
-	"  " + "─────────────────────────────────────\n"
+	"  ─────────────────────────────────────────────────\n" +
+	"  ctrl+s   Save (dialog if new file)\n" +
+	"  ctrl+v   Toggle Vim Motion Mode\n" +
+	"  ctrl+q   Quit\n\n" +
+	"  VIM MODE  (ctrl+v to toggle)\n" +
+	"  ─────────────────────────────────────────────────\n" +
+	"  h j k l  Move         w b e    Word motions\n" +
+	"  0 $ ^    Line start/end/non-ws\n" +
+	"  G  gg    Last line / first line\n" +
+	"  dd dw    Delete line / word\n" +
+	"  x  u     Delete char / Undo\n" +
+	"  yy p P   Yank / Paste below / above\n\n" +
+	"  GIT PANEL  (ctrl+g to focus)\n" +
+	"  ─────────────────────────────────────────────────\n" +
+	"  ctrl+a   git add -A\n" +
+	"  ctrl+c   Commit  (opens dialog)\n" +
+	"  ctrl+p   git push  (no-remote dialog if missing)\n" +
+	"  ctrl+f   git pull\n" +
+	"  ↑↓+Enter Navigate & checkout branch\n\n" +
+	"  EXPLORER  (ctrl+f to focus)\n" +
+	"  ─────────────────────────────────────────────────\n" +
+	"  ↑↓ / j k        Navigate items\n" +
+	"  Enter / →       Open file / expand dir\n" +
+	"  ← / backspace   Collapse / go to parent dir\n" +
+	"  Space           Select (multi-select)\n" +
+	"  Enter           Open all selected files\n" +
+	"  a               New file in current dir\n" +
+	"  d               Delete file/dir\n\n" +
+	"  ctrl+?  or  ctrl+/   Open this manual at any time\n" +
+	"  ─────────────────────────────────────────────────\n"
+

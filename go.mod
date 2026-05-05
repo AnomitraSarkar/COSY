@@ -1,4 +1,4 @@
-module gotide
+module quazi
 
 go 1.26.1
 

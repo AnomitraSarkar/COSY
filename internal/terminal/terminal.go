@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"gotide/internal/styles"
+	"quazi/internal/styles"
 
 	"github.com/creack/pty"
 	tea "github.com/charmbracelet/bubbletea"

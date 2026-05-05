@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"gotide/internal/styles"
+	"quazi/internal/styles"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -17,6 +17,15 @@ type FileOpenMsg struct {
 	Path    string
 	Name    string
 	Content string
+}
+
+// NewFileMsg requests creating a new file in Dir.
+type NewFileMsg struct{ Dir string }
+
+// DeletePathMsg requests deletion of a file or directory.
+type DeletePathMsg struct {
+	Path  string
+	IsDir bool
 }
 
 // Node represents a file/directory in the tree.
@@ -151,11 +160,58 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case "enter":
 			if m.Cursor < len(m.Flat) {
 				n := m.Flat[m.Cursor]
+				// If there are selected items, open all selected files
+				if len(m.Selected) > 0 {
+					var cmds []tea.Cmd
+					for path, sel := range m.Selected {
+						if !sel {
+							continue
+						}
+						for _, node := range m.Flat {
+							if node.Path == path && !node.IsDir {
+								captured := node
+								cmds = append(cmds, func() tea.Msg {
+									content, err := os.ReadFile(captured.Path)
+									if err != nil {
+										content = []byte{}
+									}
+									return FileOpenMsg{Path: captured.Path, Name: captured.Name, Content: string(content)}
+								})
+							}
+						}
+					}
+					if len(cmds) > 0 {
+						m.Selected = make(map[string]bool)
+						return m, tea.Batch(cmds...)
+					}
+				}
+				// Single item
 				if n.IsDir {
 					n.Expanded = !n.Expanded
 					m.flatten()
 				} else {
 					return m, m.openFile()
+				}
+			}
+		case "a":
+			// New file in current dir
+			dir := m.Root.Path
+			if m.Cursor < len(m.Flat) {
+				n := m.Flat[m.Cursor]
+				if n.IsDir {
+					dir = n.Path
+				} else {
+					dir = filepath.Dir(n.Path)
+				}
+			}
+			return m, func() tea.Msg { return NewFileMsg{Dir: dir} }
+		case "d":
+			// Delete file/dir under cursor
+			if m.Cursor < len(m.Flat) {
+				n := m.Flat[m.Cursor]
+				captured := n
+				return m, func() tea.Msg {
+					return DeletePathMsg{Path: captured.Path, IsDir: captured.IsDir}
 				}
 			}
 		case " ":
@@ -245,6 +301,15 @@ func (m *Model) openFile() tea.Cmd {
 			Content: string(content),
 		}
 	}
+}
+
+// Refresh reloads the tree from disk without changing root.
+func (m *Model) Refresh() {
+	m.Root.Loaded = false
+	for _, n := range m.Flat {
+		n.Loaded = false
+	}
+	m.flatten()
 }
 
 // HandleMouseClick handles a mouse click at localY (relative to panel top-left border).
