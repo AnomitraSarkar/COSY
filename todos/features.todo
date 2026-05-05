@@ -1,0 +1,30 @@
+{
+  "createdAt": "2026-05-05T11:37:13.647755+05:30",
+  "todos": [
+    {
+      "text": "GIT MERGE",
+      "done": false,
+      "createdAt": "2026-05-05T11:37:32.438352+05:30",
+      "priority": false
+    },
+    {
+      "text": "every mode can exit to go the File (code editor mode)",
+      "done": false,
+      "createdAt": "2026-05-05T11:38:55.025454+05:30",
+      "priority": false
+    },
+    {
+      "text": "Press H to show hidden files. ",
+      "done": false,
+      "createdAt": "2026-05-05T11:41:14.988136+05:30",
+      "priority": false
+    },
+    {
+      "text": "ctrl+enter to make the project at root",
+      "done": false,
+      "createdAt": "2026-05-05T11:44:18.317725+05:30",
+      "priority": false
+    }
+  ],
+  "priority": false
+}

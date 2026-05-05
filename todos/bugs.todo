@@ -1,0 +1,36 @@
+{
+  "createdAt": "2026-05-05T11:37:18.155604+05:30",
+  "todos": [
+    {
+      "text": "TERMINAL overflow and underflow",
+      "done": false,
+      "createdAt": "2026-05-05T11:37:52.843637+05:30",
+      "priority": false
+    },
+    {
+      "text": "Zen mode doesn't support VIM mode",
+      "done": false,
+      "createdAt": "2026-05-05T11:38:08.705178+05:30",
+      "priority": false
+    },
+    {
+      "text": "file explorer hidden files not seen.",
+      "done": false,
+      "createdAt": "2026-05-05T11:41:02.186229+05:30",
+      "priority": false
+    },
+    {
+      "text": "mouse click only track explorer and editor yet not the terminal and git part",
+      "done": false,
+      "createdAt": "2026-05-05T11:43:33.179968+05:30",
+      "priority": false
+    },
+    {
+      "text": "sync files on 5s basis",
+      "done": false,
+      "createdAt": "2026-05-05T11:44:02.308221+05:30",
+      "priority": false
+    }
+  ],
+  "priority": false
+}
