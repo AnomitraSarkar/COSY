@@ -228,7 +228,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.ShowHidden = !m.ShowHidden
 			m.resetLoaded(m.Root)
 			m.flatten()
-		case "O":
+		case "o":
 			// Re-root explorer at the selected directory
 			if m.Cursor < len(m.Flat) {
 				n := m.Flat[m.Cursor]
@@ -330,8 +330,23 @@ func (m *Model) openFile() tea.Cmd {
 	}
 }
 
-// Refresh reloads the tree from disk without changing root or showHidden setting.
+// Refresh reloads the tree from disk while preserving the expanded state of
+// all directories and keeping the cursor position valid.
 func (m *Model) Refresh() {
+	// Snapshot which directory paths were expanded before we wipe the tree.
+	expanded := make(map[string]bool)
+	var collectExpanded func(n *Node)
+	collectExpanded = func(n *Node) {
+		if n.IsDir && n.Expanded {
+			expanded[n.Path] = true
+		}
+		for _, c := range n.Children {
+			collectExpanded(c)
+		}
+	}
+	collectExpanded(m.Root)
+
+	// Wipe all child slices so flatten re-reads from disk.
 	var resetAll func(n *Node)
 	resetAll = func(n *Node) {
 		n.Loaded = false
@@ -341,7 +356,31 @@ func (m *Model) Refresh() {
 		n.Children = nil
 	}
 	resetAll(m.Root)
-	m.flatten()
+
+	// Iteratively flatten and restore expanded state. Each pass reveals the
+	// next depth of children (since flatten only walks expanded nodes), so we
+	// keep going until no new nodes need to be re-expanded.
+	for {
+		m.flatten()
+		changed := false
+		for _, n := range m.Flat {
+			if n.IsDir && !n.Expanded && expanded[n.Path] {
+				n.Expanded = true
+				changed = true
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+
+	// Clamp cursor in case items were removed.
+	if len(m.Flat) == 0 {
+		m.Cursor = 0
+	} else if m.Cursor >= len(m.Flat) {
+		m.Cursor = len(m.Flat) - 1
+	}
+	m.clampScroll()
 }
 
 // HandleMouseClick handles a mouse click at localY (relative to panel top-left border).
