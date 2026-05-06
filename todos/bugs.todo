@@ -2,12 +2,6 @@
   "createdAt": "2026-05-05T11:37:18.155604+05:30",
   "todos": [
     {
-      "text": "TERMINAL overflow and underflow",
-      "done": false,
-      "createdAt": "2026-05-05T11:37:52.843637+05:30",
-      "priority": false
-    },
-    {
       "text": "Zen mode doesn't support VIM mode",
       "done": false,
       "createdAt": "2026-05-05T11:38:08.705178+05:30",
@@ -15,7 +9,7 @@
     },
     {
       "text": "file explorer hidden files not seen.",
-      "done": false,
+      "done": true,
       "createdAt": "2026-05-05T11:41:02.186229+05:30",
       "priority": false
     },
@@ -27,14 +21,26 @@
     },
     {
       "text": "sync files on 5s basis",
-      "done": false,
+      "done": true,
       "createdAt": "2026-05-05T11:44:02.308221+05:30",
       "priority": false
     },
     {
       "text": "file syncing is creating issue with opening and closing files. ",
-      "done": false,
+      "done": true,
       "createdAt": "2026-05-05T16:50:39.206275+05:30",
+      "priority": false
+    },
+    {
+      "text": "redo issues",
+      "done": false,
+      "createdAt": "2026-05-06T17:37:37.639139+05:30",
+      "priority": false
+    },
+    {
+      "text": "copy - paste isssues and handlers. ",
+      "done": false,
+      "createdAt": "2026-05-06T17:37:46.429278+05:30",
       "priority": false
     }
   ],

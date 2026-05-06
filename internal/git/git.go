@@ -28,6 +28,7 @@ const (
 	modeNormal panelMode = iota
 	modeCommit           // text input for commit message
 	modeDialog           // result / error info dialog
+	modeMerge            // branch picker for merge
 )
 
 // Model is the git panel model.
@@ -44,6 +45,8 @@ type Model struct {
 	Mode           panelMode
 	CommitInput    string
 	CommitCursor   int
+	MergeCursor    int      // selected index in merge branch picker
+	MergeBranches  []string // other branches available to merge in
 	DialogTitle    string
 	DialogMsg      string
 	DialogIsErr    bool
@@ -158,7 +161,7 @@ func (m *Model) buildTree() string {
 	if m.Focused {
 		sb.WriteString("\n")
 		hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).
-			Render("^A add  ^C commit  ^P push  ^F pull")
+			Render("^A add  ^C commit  ^P push  ^F pull  ^B merge")
 		sb.WriteString(hint + "\n")
 	}
 
@@ -239,6 +242,9 @@ func runGitCmd(repoDir, op string, args ...string) tea.Cmd {
 func (m *Model) cmdAdd() tea.Cmd    { return runGitCmd(m.RepoDir, "add", "add", "-A") }
 func (m *Model) cmdPull() tea.Cmd   { return runGitCmd(m.RepoDir, "pull", "pull") }
 func (m *Model) cmdPush() tea.Cmd   { return runGitCmd(m.RepoDir, "push", "push") }
+func (m *Model) cmdMerge(branch string) tea.Cmd {
+	return runGitCmd(m.RepoDir, "merge", "merge", branch)
+}
 func (m *Model) cmdCheckout(branch string) tea.Cmd {
 	return runGitCmd(m.RepoDir, "checkout", "checkout", branch)
 }
@@ -272,7 +278,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.Mode = modeDialog
 		} else {
 			m.Mode = modeNormal
-			if msg.Op == "checkout" || msg.Op == "pull" || msg.Op == "commit" || msg.Op == "push" {
+			if msg.Op == "checkout" || msg.Op == "pull" || msg.Op == "commit" || msg.Op == "push" || msg.Op == "merge" {
 				m.Refresh()
 			}
 		}
@@ -283,6 +289,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.Mode == modeDialog {
 			m.Mode = modeNormal
 			return m, nil
+		}
+
+		// ── Merge picker mode ────────────────────────────────────
+		if m.Mode == modeMerge {
+			return m.updateMergeMode(msg)
 		}
 
 		// ── Commit input mode ────────────────────────────────────
@@ -317,6 +328,25 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case "ctrl+a":
 			return m, m.cmdAdd()
+		case "ctrl+b":
+			// Open merge branch picker
+			var others []string
+			for _, b := range m.Branches {
+				if b != m.Branch {
+					others = append(others, b)
+				}
+			}
+			if len(others) == 0 {
+				m.DialogTitle = "Merge"
+				m.DialogMsg = "No other branches to merge into " + m.Branch + "."
+				m.DialogIsErr = false
+				m.Mode = modeDialog
+				return m, nil
+			}
+			m.MergeBranches = others
+			m.MergeCursor = 0
+			m.Mode = modeMerge
+			return m, nil
 		case "ctrl+c":
 			m.Mode = modeCommit
 			m.CommitInput = ""
@@ -398,6 +428,8 @@ func (m Model) View() string {
 		inner = m.renderCommitDialog()
 	case modeDialog:
 		inner = m.renderInfoDialog()
+	case modeMerge:
+		inner = m.renderMergeDialog()
 	default:
 		inner = m.Viewport.View()
 	}
@@ -469,6 +501,57 @@ func (m Model) renderInfoDialog() string {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+func (m Model) updateMergeMode(msg tea.KeyMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.Mode = modeNormal
+	case "up", "k":
+		if m.MergeCursor > 0 {
+			m.MergeCursor--
+		}
+	case "down", "j":
+		if m.MergeCursor < len(m.MergeBranches)-1 {
+			m.MergeCursor++
+		}
+	case "enter":
+		if m.MergeCursor < len(m.MergeBranches) {
+			branch := m.MergeBranches[m.MergeCursor]
+			m.Mode = modeNormal
+			return m, m.cmdMerge(branch)
+		}
+	}
+	return m, nil
+}
+
+func (m Model) renderMergeDialog() string {
+	w := m.Width - 6
+	if w < 10 {
+		w = 10
+	}
+
+	titleS := lipgloss.NewStyle().Foreground(styles.ColorPurple).Bold(true).
+		Render("  Merge into: " + m.Branch)
+	sep := lipgloss.NewStyle().Foreground(styles.ColorMuted).
+		Render("  " + strings.Repeat("─", w))
+
+	var sb strings.Builder
+	for i, b := range m.MergeBranches {
+		label := "  ○ " + b
+		if i == m.MergeCursor {
+			sb.WriteString(lipgloss.NewStyle().
+				Background(lipgloss.Color("#3A3F4B")).
+				Foreground(styles.ColorPurple).Bold(true).
+				Width(w).Render(label) + "\n")
+		} else {
+			sb.WriteString(lipgloss.NewStyle().Foreground(styles.ColorBlue).Render(label) + "\n")
+		}
+	}
+
+	hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).
+		Render("  ↑↓ / jk select   Enter merge   Esc cancel")
+	return strings.Join([]string{"", titleS, sep, "", sb.String(), hint}, "\n")
+}
 
 func truncate(s string, max int) string {
 	if len(s) <= max {

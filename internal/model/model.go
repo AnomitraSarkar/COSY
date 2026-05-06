@@ -37,6 +37,7 @@ const (
 	dialogBufPick            // buffer picker
 	dialogNewFile            // create new file (has Dir)
 	dialogConfirm            // yes/no confirmation (for delete)
+	dialogRename             // rename file or directory
 )
 
 // Panel identifies which panel currently has focus.
@@ -203,6 +204,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.DialogInput = msg.Path // show path in dialog
 		return m, nil
 
+	case explorer.RenameMsg:
+		m.DialogKind = dialogRename
+		m.ConfirmPath = msg.Path         // original full path
+		m.DialogInput = msg.Name         // pre-fill with current name
+		m.DialogCursor = len(msg.Name)
+		return m, nil
+
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 
@@ -278,10 +286,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		// ── Git panel: handle ctrl+f/ctrl+c/ctrl+p FIRST ─────────
+		// ── Git panel: handle ctrl+f/ctrl+c/ctrl+p/ctrl+b FIRST ─────────
 		if m.ActivePanel == PanelGit {
 			switch msg.String() {
-			case "ctrl+f", "ctrl+c", "ctrl+p", "ctrl+a",
+			case "ctrl+f", "ctrl+c", "ctrl+p", "ctrl+a", "ctrl+b",
 				"up", "down", "enter", "k", "j":
 				var cmd tea.Cmd
 				m.Git, cmd = m.Git.Update(msg)
@@ -408,7 +416,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Explorer, cmd = m.Explorer.Update(msg)
 			cmds = append(cmds, cmd)
 		case PanelEditor:
-			prevContent := m.Editor.Content
+				// Allow vim mode toggle in zen mode
+				if msg.String() == "ctrl+v" {
+					m.Editor.VimMode = !m.Editor.VimMode
+					m.Editor.VimPending = ""
+					return m, nil
+				}
+				prevContent := m.Editor.Content
 			var cmd tea.Cmd
 			m.Editor, cmd = m.Editor.Update(msg)
 			m.StatusBar.SetCursor(m.Editor.CursorRow+1, m.Editor.CursorCol+1)
@@ -750,6 +764,50 @@ func (m Model) updateDialog(msg tea.KeyMsg) (Model, tea.Cmd) {
 		case "esc", "n", "N":
 			m.DialogKind = dialogNone
 		}
+
+	case dialogRename:
+		switch msg.Type {
+		case tea.KeyEsc:
+			m.DialogKind = dialogNone
+		case tea.KeyEnter:
+			if name := strings.TrimSpace(m.DialogInput); name != "" {
+				newPath := filepath.Join(filepath.Dir(m.ConfirmPath), name)
+				if err := os.Rename(m.ConfirmPath, newPath); err == nil {
+					// Update open buffer if it refers to the renamed file
+					for i, b := range m.Tabs.Buffers {
+						if b.Filepath == m.ConfirmPath {
+							m.Tabs.Buffers[i].Filepath = newPath
+							m.Tabs.Buffers[i].Filename = name
+							if m.Tabs.Active == i {
+								m.Editor.Filename = name
+							}
+							break
+						}
+					}
+					m.Explorer.Refresh()
+				}
+			}
+			m.DialogKind = dialogNone
+		case tea.KeyLeft:
+			if m.DialogCursor > 0 {
+				m.DialogCursor--
+			}
+		case tea.KeyRight:
+			if m.DialogCursor < len(m.DialogInput) {
+				m.DialogCursor++
+			}
+		case tea.KeyBackspace:
+			if m.DialogCursor > 0 {
+				m.DialogInput = m.DialogInput[:m.DialogCursor-1] + m.DialogInput[m.DialogCursor:]
+				m.DialogCursor--
+			}
+		case tea.KeyRunes:
+			m.DialogInput = m.DialogInput[:m.DialogCursor] + string(msg.Runes) + m.DialogInput[m.DialogCursor:]
+			m.DialogCursor += len(msg.Runes)
+		case tea.KeySpace:
+			m.DialogInput = m.DialogInput[:m.DialogCursor] + " " + m.DialogInput[m.DialogCursor:]
+			m.DialogCursor++
+		}
 	}
 	return m, nil
 }
@@ -853,6 +911,23 @@ func (m Model) renderDialog() string {
 		hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render("y / Enter = confirm   n / Esc = cancel")
 		content := title + "\n\n" + pathLine + "\n\n " + hint
 		return box.Render(content)
+
+	case dialogRename:
+		title := lipgloss.NewStyle().Foreground(styles.ColorBlue).Bold(true).Render(" Rename")
+		pathLine := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render(" " + m.ConfirmPath)
+		cur := m.DialogCursor
+		if cur > len(m.DialogInput) {
+			cur = len(m.DialogInput)
+		}
+		before := m.DialogInput[:cur]
+		cursorCh := "█"
+		after := m.DialogInput[cur:]
+		inputLine := lipgloss.NewStyle().Foreground(styles.ColorForeground).Render(before) +
+			lipgloss.NewStyle().Foreground(styles.ColorYellow).Bold(true).Render(cursorCh) +
+			lipgloss.NewStyle().Foreground(styles.ColorForeground).Render(after)
+		hint := lipgloss.NewStyle().Foreground(styles.ColorMuted).Render("Enter ✓   Esc ✗")
+		content := title + "\n" + pathLine + "\n\n New name: " + inputLine + "\n\n " + hint
+		return box.Render(content)
 	}
 	return ""
 }
@@ -914,11 +989,14 @@ func (m Model) renderHelp() string {
 		col("ctrl+c", "Commit  (dialog)") + "\n" +
 		col("ctrl+p", "git push") + "\n" +
 		col("ctrl+f", "git pull") + "\n" +
+		col("ctrl+b", "Merge branch  (picker)") + "\n" +
 		col("↑ / ↓  +  Enter", "Navigate & checkout branch") + "\n\n" +
 		h("  EXPLORER  (ctrl+f to focus)") + "\n" +
 		col("↑↓ / j k", "Navigate") + "\n" +
+		col("gg / G", "Jump to top / bottom") + "\n" +
 		col("Enter / →", "Open file / expand dir") + "\n" +
 		col("← / backspace", "Collapse / go to parent dir") + "\n" +
+		col("r", "Rename file or directory") + "\n" +
 		col("O", "Set folder as root") + "\n" +
 		col(".", "Toggle hidden files") + "\n" +
 		col("Space", "Select + move down") + "\n\n" +

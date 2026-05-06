@@ -19,10 +19,14 @@ type FileOpenMsg struct {
 	Content string
 }
 
+// RenameMsg requests renaming the file/directory at Path.
+type RenameMsg struct {
+	Path string
+	Name string
+}
+
 // NewFileMsg requests creating a new file in Dir.
 type NewFileMsg struct{ Dir string }
-
-// DeletePathMsg requests deletion of a file or directory.
 type DeletePathMsg struct {
 	Path  string
 	IsDir bool
@@ -48,8 +52,9 @@ type Model struct {
 	Focused    bool
 	Width      int
 	Height     int
-	Offset     int  // scroll offset
-	ShowHidden bool // toggle with "."
+	Offset     int    // scroll offset
+	ShowHidden bool   // toggle with "."
+	Pending    string // partial multi-key sequence (e.g. "g" waiting for "gg")
 }
 
 // New creates an explorer rooted at dir.
@@ -123,6 +128,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		// Resolve pending multi-key sequences first.
+		prevPending := m.Pending
+		m.Pending = ""
+
 		switch msg.String() {
 		case "up", "k":
 			if m.Cursor > 0 {
@@ -223,6 +232,27 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case "backspace", "-":
 			// Navigate up to parent directory
 			m.goUpDir()
+		case "g":
+			if prevPending == "g" {
+				// gg → jump to top
+				m.Cursor = 0
+				m.clampScroll()
+			} else {
+				m.Pending = "g"
+			}
+		case "G":
+			if len(m.Flat) > 0 {
+				m.Cursor = len(m.Flat) - 1
+			}
+			m.clampScroll()
+		case "r":
+			if m.Cursor < len(m.Flat) {
+				n := m.Flat[m.Cursor]
+				captured := n
+				return m, func() tea.Msg {
+					return RenameMsg{Path: captured.Path, Name: captured.Name}
+				}
+			}
 		case ".":
 			// Toggle hidden files
 			m.ShowHidden = !m.ShowHidden

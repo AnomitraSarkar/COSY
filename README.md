@@ -83,11 +83,14 @@ Everything is written in Go with [Bubble Tea](https://github.com/charmbracelet/b
 |---|---|
 | `j` / `↓` | Move cursor down |
 | `k` / `↑` | Move cursor up |
+| `gg` | Jump to top of tree |
+| `G` | Jump to bottom of tree |
 | `l` / `→` | Expand directory / open file |
 | `h` / `←` | Collapse directory / move to parent dir |
 | `Enter` | Toggle directory / open file (opens all selected) |
 | `Space` | Select / deselect item |
 | `a` | Create new file in current directory |
+| `r` | Rename file or directory |
 | `d` | Delete file or directory (confirmation dialog) |
 | `.` | Toggle hidden files |
 | `O` | Re-root explorer at selected directory |
@@ -146,6 +149,7 @@ Everything is written in Go with [Bubble Tea](https://github.com/charmbracelet/b
 | `Enter` | Checkout selected branch |
 | `Ctrl+A` | Stage all changes (`git add -A`) |
 | `Ctrl+C` | Open commit message input, `Enter` to confirm |
+| `Ctrl+B` | Open merge branch picker — select a branch and `Enter` to merge into current |
 | `Ctrl+P` | Push to remote |
 | `Ctrl+F` | Pull from remote |
 

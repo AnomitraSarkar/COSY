@@ -15,14 +15,32 @@
     },
     {
       "text": "Press H to show hidden files. ",
-      "done": false,
+      "done": true,
       "createdAt": "2026-05-05T11:41:14.988136+05:30",
       "priority": false
     },
     {
       "text": "ctrl+enter to make the project at root",
-      "done": false,
+      "done": true,
       "createdAt": "2026-05-05T11:44:18.317725+05:30",
+      "priority": false
+    },
+    {
+      "text": "split view pane",
+      "done": false,
+      "createdAt": "2026-05-06T17:26:20.34726+05:30",
+      "priority": false
+    },
+    {
+      "text": "vim motions in file explorer",
+      "done": false,
+      "createdAt": "2026-05-06T17:34:41.524504+05:30",
+      "priority": false
+    },
+    {
+      "text": "x y p in file explorere",
+      "done": false,
+      "createdAt": "2026-05-06T17:34:56.995086+05:30",
       "priority": false
     }
   ],
